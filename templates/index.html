@@ -1,0 +1,221 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ERA AI</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080b18;color:#fff;
+ font-family:Arial,sans-serif;min-height:100vh;
+ display:flex;justify-content:center;padding:16px;
+}
+.app{
+ width:100%;max-width:480px;
+ background:linear-gradient(160deg,#151b39,#090d20);
+ border:1px solid #343d78;border-radius:22px;
+ padding:17px;box-shadow:0 0 35px #5426b955;
+}
+header{text-align:center;color:#bca5ff}
+header h1{font-size:30px;letter-spacing:5px;margin:5px}
+.status{font-size:12px;color:#64e8c2}
+.character{
+ width:145px;height:145px;object-fit:cover;
+ display:block;margin:15px auto;border-radius:50%;
+ border:2px solid #9a75ff;box-shadow:0 0 22px #8055ff77;
+}
+.chat{
+ height:330px;overflow-y:auto;background:#090e21;
+ border:1px solid #30385f;border-radius:14px;
+ padding:12px;margin:12px 0;
+}
+.msg{padding:10px 12px;border-radius:12px;margin:9px 0;
+ line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{background:#20294b;color:#eee}
+.user{background:#513c91;margin-left:35px}
+.controls{display:flex;gap:7px;margin-top:9px}
+input[type=text]{
+ flex:1;min-width:0;background:#111a35;color:white;
+ border:1px solid #555b91;border-radius:12px;padding:13px;
+}
+button,.upload{
+ background:#704bd4;color:white;border:0;
+ border-radius:11px;padding:12px;cursor:pointer;
+}
+button:disabled{opacity:.5}
+.upload{display:inline-block}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#preview{max-width:100%;max-height:180px;display:none;
+ margin-top:12px;border-radius:12px}
+footer{text-align:center;color:#777;font-size:11px;margin-top:15px}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<h1>ERA AI</h1>
+<div class="status">● SYSTEM ONLINE</div>
+</header>
+
+<img class="character" src="/static/anime.png" alt="ERA character">
+
+<div class="chat" id="chat">
+<div class="msg bot">হ্যালো! আমি ERA। আমাকে যেকোনো প্রশ্ন করো অথবা ছবি পাঠাও।</div>
+</div>
+
+<img id="preview" alt="Selected image">
+
+<div class="controls">
+<input id="message" type="text" placeholder="ERA-কে কিছু জিজ্ঞেস করো...">
+<button id="send" onclick="sendMessage()">Send</button>
+</div>
+
+<div class="tools">
+<label class="upload">
+📷 ছবি বাছাই
+<input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+</label>
+<button onclick="startVoice()">🎤 Voice</button>
+<button onclick="toggleVoice()" id="voiceBtn">🔊 Voice ON</button>
+<button onclick="clearImage()">✖ ছবি বাদ</button>
+</div>
+
+<footer>ERA AI • Gemini Powered</footer>
+</div>
+
+<script>
+const chat=document.getElementById("chat");
+const message=document.getElementById("message");
+const imageInput=document.getElementById("imageInput");
+const preview=document.getElementById("preview");
+let imageData=null;
+let mimeType="";
+let voiceEnabled=true;
+
+function addMessage(text,type){
+ const div=document.createElement("div");
+ div.className="msg "+type;
+ div.textContent=text;
+ chat.appendChild(div);
+ chat.scrollTop=chat.scrollHeight;
+}
+
+imageInput.addEventListener("change",()=>{
+ const file=imageInput.files[0];
+ if(!file)return;
+
+ if(file.size>5*1024*1024){
+  addMessage("ছবিটি ৫ MB-এর বেশি। ছোট ছবি বেছে নাও।","bot");
+  imageInput.value="";
+  return;
+ }
+
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)){
+  addMessage("শুধু JPG, PNG অথবা WEBP ছবি দাও।","bot");
+  imageInput.value="";
+  return;
+ }
+
+ const reader=new FileReader();
+ reader.onload=()=>{
+  const dataUrl=reader.result;
+  imageData=dataUrl.split(",")[1];
+  mimeType=file.type;
+  preview.src=dataUrl;
+  preview.style.display="block";
+  addMessage("ছবি যুক্ত হয়েছে। এখন প্রশ্ন লিখে Send করো।","bot");
+ };
+ reader.readAsDataURL(file);
+});
+
+function clearImage(){
+ imageData=null;
+ mimeType="";
+ imageInput.value="";
+ preview.removeAttribute("src");
+ preview.style.display="none";
+}
+
+async function sendMessage(){
+ const text=message.value.trim();
+ if(!text&&!imageData)return;
+
+ addMessage(text||"এই ছবিটি বিশ্লেষণ করো।","user");
+ message.value="";
+
+ const selectedImage=imageData;
+ const selectedMime=mimeType;
+ clearImage();
+
+ const btn=document.getElementById("send");
+ btn.disabled=true;
+ btn.textContent="Wait...";
+
+ try{
+  const response=await fetch("/chat",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    message:text||"এই ছবিটি বিশ্লেষণ করো।",
+    imageData:selectedImage,
+    mimeType:selectedMime
+   })
+  });
+
+  const result=await response.json();
+  const reply=result.reply||"উত্তর পাওয়া যায়নি।";
+  addMessage(reply,"bot");
+
+  if(voiceEnabled)speak(reply);
+
+ }catch(error){
+  addMessage("Connection problem. আবার চেষ্টা করো।","bot");
+ }finally{
+  btn.disabled=false;
+  btn.textContent="Send";
+ }
+}
+
+message.addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendMessage();
+});
+
+function toggleVoice(){
+ voiceEnabled=!voiceEnabled;
+ document.getElementById("voiceBtn").textContent=
+ voiceEnabled?"🔊 Voice ON":"🔇 Voice OFF";
+}
+
+function speak(text){
+ if(!("speechSynthesis" in window))return;
+ speechSynthesis.cancel();
+ const speech=new SpeechSynthesisUtterance(text);
+ speech.lang="bn-BD";
+ speech.rate=1;
+ speechSynthesis.speak(speech);
+}
+
+function startVoice(){
+ const Recognition=window.SpeechRecognition||
+ window.webkitSpeechRecognition;
+
+ if(!Recognition){
+  addMessage("এই Browser-এ Voice Input support নেই।","bot");
+  return;
+ }
+
+ const recognition=new Recognition();
+ recognition.lang="bn-BD";
+ recognition.onresult=e=>{
+  message.value=e.results[0][0].transcript;
+ };
+ recognition.onerror=()=>{
+  addMessage("Voice input কাজ করেনি।","bot");
+ };
+ recognition.start();
+}
+</script>
+</body>
+</html>
