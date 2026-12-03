@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
 
         webView.setWebViewClient(new WebViewClient());
-        webView.loadUrl("https://example.com");
+     webView.loadUrl("https://era-assistant.pages.dev");
 
         setContentView(webView);
     }
